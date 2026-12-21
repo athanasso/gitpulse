@@ -15,6 +15,7 @@ import {
 } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useKeepAwake } from 'expo-keep-awake';
+import { Ionicons } from '@expo/vector-icons';
 import { Spacing } from './src/constants/theme';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { CustomizationProvider } from './src/context/CustomizationContext';
@@ -160,9 +161,13 @@ function AppContent() {
             activeOpacity={0.7}
             accessibilityLabel={`Connected accounts: ${accounts.length}. Active: @${activeAccount ? activeAccount.username : 'Account'}`}
           >
-            <Text style={styles.accountPillIcon}>
-              {activeAccount ? PROVIDER_REGISTRY[activeAccount.provider].icon : '⚡'}
-            </Text>
+            {activeAccount ? (
+              <Text style={styles.accountPillIcon}>
+                {PROVIDER_REGISTRY[activeAccount.provider].icon}
+              </Text>
+            ) : (
+              <Ionicons name="person-circle-outline" size={16} color={colors.primary} style={{ marginRight: 2 }} />
+            )}
             <Text
               style={[styles.accountPillUser, { color: colors.textPrimary }]}
               numberOfLines={1}
@@ -189,9 +194,7 @@ function AppContent() {
                 {accounts.length}
               </Text>
             </View>
-            <Text style={[styles.accountPillChevron, { color: colors.textMuted }]}>
-              ▾
-            </Text>
+            <Ionicons name="chevron-down" size={13} color={colors.textMuted} />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -205,7 +208,7 @@ function AppContent() {
             onPress={() => setCustomizationVisible(true)}
             activeOpacity={0.7}
           >
-            <Text style={styles.headerSettingsIcon}>⚙️</Text>
+            <Ionicons name="settings-outline" size={17} color={colors.textPrimary} />
           </TouchableOpacity>
         </View>
       </View>
@@ -241,7 +244,12 @@ function AppContent() {
           onPress={() => setActiveTab('repos')}
           activeOpacity={0.7}
         >
-          <Text style={styles.tabIcon}>⚡</Text>
+          <Ionicons
+            name={activeTab === 'repos' ? 'code-slash' : 'code-slash-outline'}
+            size={19}
+            color={activeTab === 'repos' ? colors.primary : colors.textMuted}
+            style={{ marginBottom: 3 }}
+          />
           <Text
             style={[
               styles.tabLabel,
@@ -265,7 +273,12 @@ function AppContent() {
           onPress={() => setActiveTab('explore')}
           activeOpacity={0.7}
         >
-          <Text style={styles.tabIcon}>🧭</Text>
+          <Ionicons
+            name={activeTab === 'explore' ? 'compass' : 'compass-outline'}
+            size={19}
+            color={activeTab === 'explore' ? colors.primary : colors.textMuted}
+            style={{ marginBottom: 3 }}
+          />
           <Text
             style={[
               styles.tabLabel,
@@ -290,7 +303,12 @@ function AppContent() {
           activeOpacity={0.7}
         >
           <View style={styles.iconWithBadge}>
-            <Text style={styles.tabIcon}>🔔</Text>
+            <Ionicons
+              name={activeTab === 'inbox' ? 'notifications' : 'notifications-outline'}
+              size={19}
+              color={activeTab === 'inbox' ? colors.primary : colors.textMuted}
+              style={{ marginBottom: 3 }}
+            />
             {unreadCount > 0 && (
               <View
                 style={[
@@ -325,7 +343,12 @@ function AppContent() {
           onPress={() => setActiveTab('profile')}
           activeOpacity={0.7}
         >
-          <Text style={styles.tabIcon}>👤</Text>
+          <Ionicons
+            name={activeTab === 'profile' ? 'person' : 'person-outline'}
+            size={19}
+            color={activeTab === 'profile' ? colors.primary : colors.textMuted}
+            style={{ marginBottom: 3 }}
+          />
           <Text
             style={[
               styles.tabLabel,
@@ -389,6 +412,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
     borderBottomWidth: 1,
@@ -432,6 +457,7 @@ const styles = StyleSheet.create({
   headerRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
     gap: 8,
   },
   accountPill: {

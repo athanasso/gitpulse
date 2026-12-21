@@ -3,7 +3,7 @@
     "name": "GitPulse",
     "slug": "gitpulse",
     "version": "1.4.1",
-    "orientation": "portrait",
+    "orientation": "default",
     "scheme": "gitpulse",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
