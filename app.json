@@ -2,7 +2,7 @@
   "expo": {
     "name": "GitPulse",
     "slug": "gitpulse",
-    "version": "1.4.1",
+    "version": "1.4.3",
     "orientation": "default",
     "scheme": "gitpulse",
     "icon": "./assets/icon.png",
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.athanasso.gitpulse",
-      "versionCode": 17,
+      "versionCode": 18,
       "adaptiveIcon": {
         "backgroundColor": "#070B14",
         "foregroundImage": "./assets/android-icon-foreground.png",

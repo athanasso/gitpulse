@@ -229,6 +229,7 @@ export interface GitHubRelease {
     size: number;
     download_count: number;
     browser_download_url: string;
+    url?: string;
   }>;
 }
 

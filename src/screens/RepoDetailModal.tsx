@@ -12,7 +12,9 @@ import {
   FlatList,
   TextInput,
   BackHandler,
+  Platform,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { ThemePalette, Spacing } from '../constants/theme';
 import { useTheme } from '../context/ThemeContext';
 import {
@@ -28,6 +30,8 @@ import {
   GitHubIssueComment,
 } from '../types/github';
 import { GitHubApiService } from '../services/GitHubApiService';
+import { AccountService } from '../services/AccountService';
+import { ApkInstaller } from '../../modules/apk-installer';
 import { CacheService, CacheKeys } from '../services/CacheService';
 import { formatLocalDateTime, formatRepoTimestamp } from '../utils/date';
 import { PaginationControl } from '../components/PaginationControl';
@@ -365,6 +369,8 @@ export const RepoDetailModal: React.FC<RepoDetailModalProps> = ({
   const [releasesPage, setReleasesPage] = useState(1);
   const [hasMoreReleases, setHasMoreReleases] = useState(true);
   const [loadingMoreReleases, setLoadingMoreReleases] = useState(false);
+  const [installingAssetId, setInstallingAssetId] = useState<number | null>(null);
+  const [apkInstallProgress, setApkInstallProgress] = useState<number | null>(null);
 
   // In-place text expansion toggles
   const [expandedReleases, setExpandedReleases] = useState<Record<number, boolean>>({});
@@ -729,6 +735,92 @@ export const RepoDetailModal: React.FC<RepoDetailModalProps> = ({
       showDialog({ title: 'File Created ✅', message: `"${filePath}" committed to "${selectedBranch}".`, type: 'success', buttons: [{ text: 'OK', onPress: hideDialog }] });
     } else {
       showDialog({ title: 'Failed', message: res.message, type: 'danger', buttons: [{ text: 'OK', onPress: hideDialog }] });
+    }
+  };
+
+  useEffect(() => {
+    if (!visible) return;
+    const sub = ApkInstaller.addProgressListener((event) => {
+      if (event.progress >= 0) {
+        setApkInstallProgress(Math.round(event.progress * 100));
+      } else {
+        setApkInstallProgress(null);
+      }
+    });
+    return () => {
+      sub?.remove();
+    };
+  }, [visible]);
+
+  const handleReleaseAssetPress = async (asset: GitHubRelease['assets'][number]) => {
+    const isApk = asset.name.toLowerCase().endsWith('.apk');
+    if (!isApk || Platform.OS !== 'android' || !ApkInstaller.isAvailable()) {
+      Linking.openURL(asset.browser_download_url).catch(() => {});
+      return;
+    }
+
+    if (installingAssetId !== null) return;
+
+    setInstallingAssetId(asset.id);
+    setApkInstallProgress(0);
+
+    try {
+      const activeAcc = AccountService.getActiveAccount();
+      const token = activeAcc?.token || GitHubApiService.getToken();
+      const isGitHub = !activeAcc || activeAcc.provider === 'github';
+      const useApiAssetUrl = isGitHub && !!token && !!asset.url;
+      const targetUrl = useApiAssetUrl ? asset.url! : asset.browser_download_url;
+      const authHeader = useApiAssetUrl ? `Bearer ${token}` : null;
+      const acceptHeader = useApiAssetUrl ? 'application/octet-stream' : null;
+
+      const result = await ApkInstaller.installApkFromUrl(
+        targetUrl,
+        asset.name,
+        authHeader,
+        acceptHeader
+      );
+
+      if (result.status === 'needs_permission') {
+        showDialog({
+          title: 'Allow App Installs',
+          message:
+            'Allow GitPulse to install apps from unknown sources in Android Settings, then tap this APK again to install directly.',
+          type: 'info',
+          buttons: [
+            {
+              text: 'Open Settings',
+              style: 'primary',
+              onPress: () => {
+                hideDialog();
+                ApkInstaller.openInstallPermissionSettings();
+              },
+            },
+            { text: 'Cancel', onPress: hideDialog },
+          ],
+        });
+      } else if (result.status === 'unsupported') {
+        Linking.openURL(asset.browser_download_url).catch(() => {});
+      }
+    } catch (err: any) {
+      showDialog({
+        title: 'APK Install Failed',
+        message: err?.message || 'Could not install this APK directly.',
+        type: 'danger',
+        buttons: [
+          {
+            text: 'Open in Browser',
+            style: 'primary',
+            onPress: () => {
+              hideDialog();
+              Linking.openURL(asset.browser_download_url).catch(() => {});
+            },
+          },
+          { text: 'Close', onPress: hideDialog },
+        ],
+      });
+    } finally {
+      setInstallingAssetId(null);
+      setApkInstallProgress(null);
     }
   };
 
@@ -2444,27 +2536,58 @@ export const RepoDetailModal: React.FC<RepoDetailModalProps> = ({
                         {/* Assets Section */}
                         {rel.assets && rel.assets.length > 0 && (
                           <View style={styles.assetsSection}>
-                            <Text style={styles.assetsTitle}>
-📦 Assets ({rel.assets.length})
-                            </Text>
-                            {rel.assets.map((asset) => (
-                              <TouchableOpacity
-                                key={asset.id}
-                                style={styles.assetRow}
-                                onPress={() => Linking.openURL(asset.browser_download_url)}
-                                activeOpacity={0.7}
-                              >
-                                <Text style={styles.assetIcon}>💾</Text>
-                                <Text style={styles.assetName} numberOfLines={1}>
-                                  {asset.name}
-                                </Text>
-                                <Text style={styles.assetSize}>
-                                  {asset.size > 1048576
-                                  ? `${(asset.size / 1048576).toFixed(1)} MB`
-                                  : `${Math.round(asset.size / 1024)} KB`}
-                                </Text>
-                              </TouchableOpacity>
-                            ))}
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                              <Ionicons name="cube-outline" size={14} color={colors.textPrimary} />
+                              <Text style={[styles.assetsTitle, { marginBottom: 0 }]}>
+                                Assets ({rel.assets.length})
+                              </Text>
+                            </View>
+                            {rel.assets.map((asset) => {
+                              const isApk =
+                                asset.name.toLowerCase().endsWith('.apk') &&
+                                Platform.OS === 'android' &&
+                                ApkInstaller.isAvailable();
+                              const isInstalling = installingAssetId === asset.id;
+
+                              return (
+                                <TouchableOpacity
+                                  key={asset.id}
+                                  style={styles.assetRow}
+                                  onPress={() => handleReleaseAssetPress(asset)}
+                                  activeOpacity={0.7}
+                                  disabled={installingAssetId !== null}
+                                >
+                                  <Ionicons
+                                    name={isApk ? 'logo-android' : 'document-outline'}
+                                    size={15}
+                                    color={isApk ? '#10B981' : colors.textSecondary}
+                                    style={{ marginRight: 8 }}
+                                  />
+                                  <Text style={styles.assetName} numberOfLines={1}>
+                                    {asset.name}
+                                  </Text>
+                                  <Text style={styles.assetSize}>
+                                    {asset.size > 1048576
+                                      ? `${(asset.size / 1048576).toFixed(1)} MB`
+                                      : `${Math.round(asset.size / 1024)} KB`}
+                                  </Text>
+                                  {isApk && (
+                                    <View style={styles.assetInstallBadge}>
+                                      {isInstalling ? (
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                          <ActivityIndicator size="small" color={colors.primary} />
+                                          <Text style={styles.assetInstallBadgeText}>
+                                            {apkInstallProgress !== null ? `${apkInstallProgress}%` : '...'}
+                                          </Text>
+                                        </View>
+                                      ) : (
+                                        <Text style={styles.assetInstallBadgeText}>Install</Text>
+                                      )}
+                                    </View>
+                                  )}
+                                </TouchableOpacity>
+                              );
+                            })}
                           </View>
                         )}
                       </View>
@@ -4398,6 +4521,20 @@ const createStyles = (colors: ThemePalette) => StyleSheet.create({
   assetSize: {
     fontSize: 11,
     color: colors.textMuted,
+  },
+  assetInstallBadge: {
+    marginLeft: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    backgroundColor: `${colors.primary}22`,
+    borderWidth: 1,
+    borderColor: `${colors.primary}55`,
+  },
+  assetInstallBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
   },
   insightsContainer: {
     gap: 16,
